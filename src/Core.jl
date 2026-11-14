@@ -52,6 +52,15 @@ abstract type ImpuritySolver <: LatticeModel end
 @inline Base.valtype(::Type{<:ImpuritySolver}) = Matrix{ComplexF64}
 
 """
+    β(solver::ImpuritySolver) -> Float64
+
+Return the inverse temperature associated with `solver`. `Inf` denotes zero temperature and is returned by default. Concrete finite-temperature solvers should override this generic function to return their inverse temperature.
+
+Temperature is a construction-time property of the solver. To work at a different temperature, construct a new solver; `update!` does not change it.
+"""
+@inline β(solver::ImpuritySolver) = Inf
+
+"""
     inv(solver::ImpuritySolver, ω::Number) -> Matrix{ComplexF64}
 
 Get the inverse of the retarded Green's function at frequency `ω`
@@ -320,12 +329,13 @@ function matrix(periodization::Periodization, k::AbstractVector{<:Number})
 end
 
 """
-    QCT{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:Perturbation, P<:Periodization} <: LatticeModel
+    QCT{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:Perturbation, P<:Periodization} <: LatticeModel
 
-Quantum cluster theory frontend that combines an impurity solver, perturbation, and crystallographic periodization to compute the Green's function of a system.
+Quantum cluster theory frontend that combines an impurity solver, a bare tight-binding model, perturbation, and crystallographic periodization to compute the Green's function of a system.
 """
-struct QCT{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:Perturbation, P<:Periodization} <: LatticeModel
+struct QCT{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:Perturbation, P<:Periodization} <: LatticeModel
     unitcell::U
+    bare::B
     lattice::L
     solver::I
     perturbation::V
@@ -333,10 +343,32 @@ struct QCT{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:Perturb
 end
 @inline Parameters(qct::QCT) = Parameters(qct.solver)
 @inline function update!(qct::QCT; parameters...)
+    update!(qct.bare; parameters...)
     update!(qct.solver; parameters...)
     update!(qct.perturbation; parameters...)
     return qct
 end
+
+"""
+    QCT(unitcell::AbstractLattice, lattice::AbstractLattice, solver::ImpuritySolver, perturbation::Perturbation, periodization::Periodization)
+
+Construct a quantum cluster theory frontend from a unitcell, a lattice, an impurity solver, a perturbation, and a periodization. The bare tight-binding system is constructed from the intercluster quadratic terms of the perturbation.
+"""
+@inline function QCT(unitcell::AbstractLattice, lattice::AbstractLattice, solver::ImpuritySolver, perturbation::Perturbation, periodization::Periodization)
+    intercluster = perturbation.intercluster
+    isempty(intercluster.system.terms) && error("QCT error: the bare tight-binding system is not supplied explicitly.")
+    hilbert = intercluster.system.hilbert
+    bare = TBA{typeof(kind(intercluster))}(unitcell, Hilbert([hilbert[site] for site in eachindex(unitcell)]), intercluster.system.terms)
+    return QCT(unitcell, bare, lattice, solver, perturbation, periodization)
+end
+
+"""
+    β(qct::Union{QCT, Algorithm{<:QCT}}) -> Float64
+
+Return the inverse temperature of the impurity solver used by the quantum cluster theory frontend or algorithm. The temperature remains a construction-time property of the underlying solver.
+"""
+@inline β(qct::Algorithm{<:QCT}) = β(qct.frontend)
+@inline β(qct::QCT) = β(qct.solver)
 
 """
     dimension(qct::Union{QCT, Algorithm{<:QCT}}) -> Int
@@ -347,18 +379,18 @@ Get the dimension of the single-particle basis of the periodized Green's functio
 @inline dimension(qct::QCT) = length(operators(kind(qct.perturbation), qct.unitcell, qct.perturbation.intercluster.system.hilbert, qct.perturbation.intercluster.quadraticization.table))
 
 """
-    CPT{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:CPTPerturbation, P<:Periodization}
+    CPT{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:CPTPerturbation, P<:Periodization}
 
 Alias for [`QCT`](@ref) with `V<:CPTPerturbation`, representing cluster perturbation theory.
 """
-const CPT{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:CPTPerturbation, P<:Periodization} = QCT{U, L, I, V, P}
+const CPT{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:CPTPerturbation, P<:Periodization} = QCT{U, B, L, I, V, P}
 
 """
-    VCA{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:VCAPerturbation, P<:Periodization}
+    VCA{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:VCAPerturbation, P<:Periodization}
 
 Alias for [`QCT`](@ref) with `V<:VCAPerturbation`, representing the Variational Cluster Approach (VCA).
 """
-const VCA{U<:AbstractLattice, L<:AbstractLattice, I<:ImpuritySolver, V<:VCAPerturbation, P<:Periodization} = QCT{U, L, I, V, P}
+const VCA{U<:AbstractLattice, B<:TBA, L<:AbstractLattice, I<:ImpuritySolver, V<:VCAPerturbation, P<:Periodization} = QCT{U, B, L, I, V, P}
 
 """
     (qct::Union{QCT, Algorithm{<:QCT}})(ω::Number, k::Union{AbstractVector{<:Number}, Nothing}=nothing; periodization::Bool=true)
@@ -377,17 +409,12 @@ end
 """
     TBA(qct::Union{QCT, Algorithm{<:QCT}}) -> TBA
 
-The bare tight-binding system on the unitcell of a quantum cluster theory, reconstructed from the physical quadratic terms and the Hilbert space carried by its perturbation, so that consistency with the Green's function is guaranteed by construction. Its Bloch Hamiltonian is the bare band structure `h₀(k)`, and its velocity vertices (`velocity`) enter e.g. the `Conductivity` task.
+Return the bare tight-binding system on the unitcell of a quantum cluster theory, constructed from the original physical quadratic terms or operators when the frontend is built. Its Bloch Hamiltonian is the bare band structure `h₀(k)`, and its velocity vertices (`velocity`) enter e.g. the `Conductivity` task.
 
-The Weiss fields of VCA frontend are excluded. An error is thrown for a frontend constructed from pre-computed operators (e.g., from Wannier90), whose perturbation carries no terms.
+The Weiss fields of VCA frontend are excluded.
 """
 @inline TBA(qct::Algorithm{<:QCT}) = TBA(qct.frontend)
-function TBA(qct::QCT)
-    intercluster = qct.perturbation.intercluster
-    isempty(intercluster.system.terms) && error("TBA error: the bare tight-binding system is unavailable because the quantum cluster frontend was constructed from pre-computed operators rather than terms.")
-    hilbert = intercluster.system.hilbert
-    return TBA{typeof(kind(intercluster))}(qct.unitcell, Hilbert([hilbert[site] for site in eachindex(qct.unitcell)]), intercluster.system.terms)
-end
+@inline TBA(qct::QCT) = qct.bare
 
 """
     Ω(qct::Algorithm{<:QCT}; kwargs...) -> Float64

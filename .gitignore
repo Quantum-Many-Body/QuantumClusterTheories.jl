@@ -12,6 +12,7 @@
 *.qlc.bak
 Manifest.toml
 
+/proposals/
 dev/
 deps/deps.jl
 docs/build/

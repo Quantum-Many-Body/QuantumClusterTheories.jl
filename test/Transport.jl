@@ -26,7 +26,7 @@ using QuadGK
     β, η = 50.0, 0.05
     thermal = Algorithm(:Chain, CPT(unitcell, lattice, hilbert, terms, qn, ThermalSeedBandLanczosMethod(β=β, nrandom=1, maxdim₁=200, maxdim₂=200, seed=UInt64(1234))))
     bz = BrillouinZone(unitcell, 512)
-    data = thermal(:σ, Conductivity(bz; μ=μ, β=β, η=η, which=:surf)).data
+    data = thermal(:σ, Conductivity(bz; μ=μ, η=η, which=:surf)).data
     @test data.sea == zeros(1, 1)
     # analytic reference by independent high-precision quadrature of the known integrand
     ∂fermi(ω) = (x = β*ω/2; abs(x)>40 ? 0.0 : β/4*sech(x)^2)
@@ -60,7 +60,7 @@ const haldane_lattice = Lattice(
     # zero temperature: by the band Lanczos method, computing both surf and sea terms
     cpt = Algorithm(:HaldaneChern, CPT(haldane_unitcell, haldane_unitcell, hilbert, terms, qn, BandLanczosMethod()))
     bz = BrillouinZone(haldane_unitcell, 10)
-    data = cpt(:σ, Conductivity(bz; β=Inf, η=0.02)).data
+    data = cpt(:σ, Conductivity(bz; η=0.02)).data
     # the total Chern number of the two occupied (spin-degenerate) bands is +2, so σ_xy = C = 2 in units of e²/h
     @test isapprox(data.total[1, 2], 2; atol=1e-3)
     @test isapprox(data.total[1, 2], -data.total[2, 1]; atol=1e-10)
@@ -70,7 +70,7 @@ const haldane_lattice = Lattice(
 
     # finite temperature: the same Chern insulator probed by the thermal seed solver at β=30, computing the sea term alone
     cpt = Algorithm(:HaldaneChern, CPT(haldane_unitcell, haldane_unitcell, hilbert, terms, qn, ThermalSeedBandLanczosMethod(β=30.0, nrandom=1, maxdim₁=200, maxdim₂=200, seed=UInt64(1234))))
-    data = cpt(:σ, Conductivity(bz; β=30.0, η=0.02, which=:sea)).data
+    data = cpt(:σ, Conductivity(bz; η=0.02, which=:sea)).data
     @test isapprox(data.total[1, 2], 2; atol=1e-3)
     @test isapprox(data.total[1, 2], -data.total[2, 1]; atol=1e-10)
     @test data.surf == zeros(2, 2)
@@ -86,7 +86,7 @@ end
 
     # zero temperature, metallic chemical potential μ = 1.0 (both σ^surf_xy and σ^sea_xy nonzero)
     cpt = Algorithm(:HaldaneMetal, CPT(haldane_unitcell, haldane_lattice, hilbert, terms, qn, BandLanczosMethod()))
-    data = cpt(:σ, Conductivity(bz; μ=μ, β=Inf, η=η); rtol=1e-8).data
+    data = cpt(:σ, Conductivity(bz; μ=μ, η=η); rtol=1e-8).data
     # regression values on the reduced Brillouin-zone mesh
     @test isapprox(data.surf, [1.146890937390 0.0; 0.0 1.146890937390]; rtol=1e-9, atol=1e-12)
     @test isapprox(data.sea, [0.0 1.839773552808; -1.839773552808 0.0]; rtol=1e-7, atol=1e-12)
@@ -94,7 +94,7 @@ end
     # finite-temperature metal with the thermal seed solver (nr=1 at β=30)
     β = 30.0
     cpt = Algorithm(:HaldaneMetalT, CPT(haldane_unitcell, haldane_lattice, hilbert, terms, qn, ThermalSeedBandLanczosMethod(β=β, nrandom=1, maxdim₁=200, maxdim₂=200, seed=UInt64(1234))))
-    data = cpt(:σ, Conductivity(bz; μ=μ, β=β, η=η); rtol=1e-8).data
+    data = cpt(:σ, Conductivity(bz; μ=μ, η=η); rtol=1e-8).data
     # regression values on the reduced Brillouin-zone mesh
     @test isapprox(data.surf, [3.418573841726 0.0; 0.0 3.418573841726]; rtol=1e-7, atol=1e-10)
     @test isapprox(data.sea, [0.0 1.734391390134; -1.734391390134 0.0]; rtol=1e-7, atol=1e-10)

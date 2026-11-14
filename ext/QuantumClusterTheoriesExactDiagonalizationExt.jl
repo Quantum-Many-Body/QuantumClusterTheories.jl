@@ -1,12 +1,12 @@
 module QuantumClusterTheoriesExactDiagonalizationExt
 
-using ExactDiagonalization: Abelian, BandLanczosMethod, ED, GreenFunction, GreenFunctionKind, GreenFunctionMethod, ThermalSeedBandLanczosMethod, normalize
+using ExactDiagonalization: Abelian, BandLanczosMethod, ED, GreenFunction, GreenFunctionKind, GreenFunctionMethod, ThermalExactMethod, ThermalSeedBandLanczosMethod, normalize, notimer, ntasks
 using LinearAlgebra: eigen, inv!, lu!, norm
-using QuantumLattices: AbstractLattice, Embedding, Hilbert, Lattice, Neighbors, OneOrMore, ZeroOrMore, OperatorGenerator, OperatorSet, QuantumOperator, Term, bonds, isintracell, kind, minimumlengths, nneighbor, rank, rcoordinate, scalartype, valtype
+using QuantumLattices: AbstractLattice, Embedding, Hilbert, Lattice, Metric, Neighbors, OneOrMore, ZeroOrMore, OperatorGenerator, OperatorSet, QuantumOperator, StaticGenerator, Table, Term, bonds, isintracell, kind, minimumlengths, nneighbor, rank, rcoordinate, scalartype, valtype
 using QuantumClusterTheories: qcttimer, Periodization, Perturbation, QCT, current_solver, operators, quadratic, with_solver
-using TightBindingApproximation: TBA, TBAKind
+using TightBindingApproximation: Quadraticization, TBA, TBAKind, commutator
 using TimerOutputs: TimerOutput
-import QuantumClusterTheories: CPT, ImpuritySolver, SolverPool, VCA, new_solver, Ω
+import QuantumClusterTheories: CPT, ImpuritySolver, SolverPool, VCA, new_solver, Ω, β
 import QuantumLattices: Parameters, contenttocache, contenttoconfig, derivative, derivative!, qlcsave, qlload, stamp, update!
 
 """
@@ -49,6 +49,10 @@ mutable struct EDSolver{E<:ED, O<:QuantumOperator, M<:GreenFunctionMethod, G<:Gr
     end
 end
 @inline Parameters(solver::EDSolver) = Parameters(solver.ed)
+@inline β(::GreenFunctionMethod) = Inf
+@inline β(method::ThermalExactMethod) = method.β
+@inline β(method::ThermalSeedBandLanczosMethod) = method.β
+@inline β(solver::EDSolver) = β(solver.method)
 @inline contenttocache(solver::EDSolver) = (Ω=solver.Ω, gf=solver.gf, samples=samples(solver.method))
 @inline contenttoconfig(solver::EDSolver) = (contenttoconfig(solver.ed), solver.operators, contenttoconfig(solver.method))
 function set!(solver::EDSolver; ω::Number=1e-4im)
@@ -60,7 +64,7 @@ function set!(solver::EDSolver; ω::Number=1e-4im)
         nothing
     end
     if isnothing(cached)
-        solver.gf = GreenFunction(solver.operators, solver.ed, GreenFunctionKind(:retarded), solver.method; timer=solver.timer, callback=info->(solver.Ω=info.Ω))
+        solver.gf = GreenFunction(solver.operators, solver.ed, GreenFunctionKind(:retarded), solver.method; timer=ntasks(solver.method)>1 ? notimer : solver.timer, callback=info->(solver.Ω=info.Ω))
         qlcsave(solver; ndecimal=14)
     else
         solver.Ω = cached.Ω
@@ -244,7 +248,8 @@ function CPT(
     solver = ImpuritySolver(lattice, OperatorGenerator(intraoperators, intrabonds, hilbert, interactions), quantumnumbers, method, dtype; timer)
     pert = Perturbation(TBA(lattice, OperatorGenerator(interoperators, interbonds, hilbert, ())); periodic)
     periodization = Periodization(solver.operators, operators(kind(pert), unitcell, hilbert), unitcell.vectors)
-    return QCT(unitcell, lattice, solver, pert, periodization)
+    bare = _bare_(kind(pert), unitcell, ops_unitcell, hilbert)
+    return QCT(unitcell, bare, lattice, solver, pert, periodization)
 end
 
 """
@@ -299,7 +304,13 @@ function VCA(
     tba_inter = TBA{typeof(kind(tba_weiss))}(lattice, OperatorGenerator(interoperators, interbonds, hilbert, ()))
     pert = Perturbation(tba_inter, tba_weiss; periodic)
     periodization = Periodization(solver.operators, operators(kind(pert), unitcell, hilbert), unitcell.vectors)
-    return QCT(unitcell, lattice, solver, pert, periodization)
+    bare = _bare_(kind(tba_weiss), unitcell, ops_unitcell, hilbert)
+    return QCT(unitcell, bare, lattice, solver, pert, periodization)
+end
+function _bare_(::K, unitcell::AbstractLattice, ops_unitcell::OperatorSet, hilbert::Hilbert) where {K<:TBAKind}
+    unit_hilbert = Hilbert([hilbert[site] for site in eachindex(unitcell)])
+    quadraticization = Quadraticization{K}(Table(unit_hilbert, Metric(K(), unit_hilbert)))
+    return TBA{K}(unitcell, StaticGenerator(ops_unitcell), quadraticization, commutator(K(), unit_hilbert))
 end
 
 """

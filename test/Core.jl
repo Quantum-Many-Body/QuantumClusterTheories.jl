@@ -330,6 +330,11 @@ end
     @test isapprox(Ω(cpt), -4.4444120; atol=1e-6)
     vca = VCA(unitcell, operators, lattice, hilbert, U, m, quantumnumber)
     @test isapprox(Ω(vca), -4.4929057; atol=1e-6)
+
+    reference = TBA(unitcell, Hilbert(Fock{:f}(1, 2), length(unitcell)), (t, μ))
+    k = rand(2)
+    @test matrix(TBA(cpt), k) ≈ matrix(reference, k)
+    @test matrix(TBA(vca), k) ≈ matrix(reference, k)
 end
 
 @testset "Periodic-boundary cluster" begin
