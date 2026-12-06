@@ -280,17 +280,17 @@ Diagnostics of a [`chemicalpotential`](@ref) search, stored in the `info` field 
 """
 struct ChemicalPotentialInfo
     status::Symbol      # :empty | :pinned | :valley | :ambiguous_fill | :unreliable
-    mu0::Float64        # filling-pinned chemical potential
-    filling0::Float64   # filling at mu0 (≈ the target)
-    mu::Float64         # returned chemical potential
-    filling::Float64    # filling at mu (recheck value)
+    μ₀::Float64         # filling-pinned chemical potential
+    filling₀::Float64   # filling at μ₀ (≈ the target)
+    μ::Float64          # returned chemical potential
+    filling::Float64    # filling at μ (recheck value)
     dev::Float64        # filling - target
     valley_left::Float64
     valley_right::Float64
     width::Float64
     floor_frac::Float64
     contrast::Float64
-    eta::Float64        # Lorentzian broadening of the DOS behind the diagnostics
+    η::Float64          # Lorentzian broadening of the DOS behind the diagnostics
 end
 @inline _emptycpinfo_() = ChemicalPotentialInfo(:empty, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN)
 

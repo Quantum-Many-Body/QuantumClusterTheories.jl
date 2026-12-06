@@ -58,6 +58,16 @@ CountingSolver(solver::S, evaluations::Int) where {S<:ImpuritySolver} = Counting
     @test !isdefined(ExactDiagonalization, :β)
 end
 
+@testset "ChemicalPotentialInfo field names" begin
+    info = FillingRootMethod().info
+    for field in (:μ₀, :filling₀, :μ, :η)
+        @test hasproperty(info, field)
+    end
+    for field in (:mu0, :filling0, :mu, :eta)
+        @test !hasproperty(info, field)
+    end
+end
+
 @testset "ImaginaryAxisMethod" begin
     method = ImaginaryAxisMethod(atol=1e-5, rtol=2e-5, maxevals=100)
     @test method.atol == 1e-5
@@ -122,7 +132,7 @@ end
     μ = chemicalpotential(cpt₀, 0.7, method; brillouinzone=bz)
     @test μ ≈ -0.72654 atol=2e-2
     @test method.info.status == :pinned
-    @test method.info.mu == μ
+    @test method.info.μ == μ
     @test chemicalpotential(cpt₀, 0.7; brillouinzone=bz) ≈ μ atol=2e-2
     μ₂ = chemicalpotential(cpt₀, 0.7, FillingRootMethod(filling=ImaginaryAxisMethod(), bracket=(-2.0, 2.0)); brillouinzone=bz)
     @test μ₂ ≈ μ atol=2e-2
@@ -207,7 +217,7 @@ end
     @test isfinite(μ)
     @test method.info.status in (:valley, :ambiguous_fill, :unreliable)
     @test method.info.valley_left < method.info.valley_right
-    @test method.info.mu == μ
+    @test method.info.μ == μ
     @test abs(method.info.dev) <= 0.1
     @test filling(cpt₁, μ, ImaginaryAxisMethod(); brillouinzone=bz) ≈ 1.0 atol=5e-2
 
@@ -216,8 +226,8 @@ end
         chemicalpotential(cptᵦ, 1.0, m; brillouinzone=bz)
     end) for m in methods])
     @test μs[1] ≈ μs[2] atol=1e-6
-    @test methods[1].info.mu == μs[1]
-    @test methods[2].info.mu == μs[2]
+    @test methods[1].info.μ == μs[1]
+    @test methods[2].info.μ == μs[2]
     @test methods[1].info.status in (:valley, :ambiguous_fill, :unreliable, :pinned)
 end
 
@@ -261,7 +271,7 @@ end
         μ = QuantumClusterTheories._valley_centered_(boundary_energies, boundary_dos, target, Inf, method)
         @test μ ≈ 2.0 atol=1e-6
         @test method.info.status == :pinned
-        @test method.info.mu == method.info.mu0
+        @test method.info.μ == method.info.μ₀
         @test isnan(method.info.valley_left) && isnan(method.info.valley_right)
     end
 
