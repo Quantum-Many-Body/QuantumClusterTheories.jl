@@ -7,7 +7,7 @@ using QuantumClusterTheories: qcttimer, Periodization, Perturbation, QCT, curren
 using TightBindingApproximation: Quadraticization, TBA, TBAKind, commutator
 using TimerOutputs: TimerOutput
 import QuantumClusterTheories: CPT, ImpuritySolver, SolverPool, VCA, new_solver, Ω, β
-import QuantumLattices: Parameters, contenttocache, contenttoconfig, derivative, derivative!, qlcsave, qlload, stamp, update!
+import QuantumLattices: Parameters, contenttocache, contenttofingerprint, derivative, derivative!, fingerprint, qlcsave, qlload, update!
 
 """
     Cache
@@ -54,12 +54,12 @@ end
 @inline β(method::ThermalSeedBandLanczosMethod) = method.β
 @inline β(solver::EDSolver) = β(solver.method)
 @inline contenttocache(solver::EDSolver) = (Ω=solver.Ω, gf=solver.gf, samples=samples(solver.method))
-@inline contenttoconfig(solver::EDSolver) = (contenttoconfig(solver.ed), solver.operators, contenttoconfig(solver.method))
+@inline contenttofingerprint(solver::EDSolver) = (contenttofingerprint(solver.ed), solver.operators, contenttofingerprint(solver.method))
 function set!(solver::EDSolver; ω::Number=1e-4im)
     @assert solver.pool.active==0 "Solver cannot be updated while parallel evaluations are active."
     empty!(solver.pool.idle)
     cached = try
-        qlload(pathof(solver)*".qlc", stamp(solver; ndecimal=14))
+        qlload(pathof(solver)*".qlc", fingerprint(solver; ndecimal=14))
     catch
         nothing
     end

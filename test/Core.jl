@@ -105,7 +105,7 @@ end
             method = ThermalSeedBandLanczosMethod(β=β, cutoff=0.9, nrandom=3, maxdim₁=40, maxdim₂=64, seed=UInt64(1234))
             solver = ImpuritySolver(lattice, hilbert, (t, U), quantumnumber, method)
             solver(ω′)
-            qlsave(pathof(solver)*".qlc", stamp(solver; ndecimal=14), (Ω=0.0, gf=solver.gf, samples=solver.method.samples))
+            qlsave(pathof(solver)*".qlc", fingerprint(solver; ndecimal=14), (Ω=0.0, gf=solver.gf, samples=solver.method.samples))
             reloaded = ImpuritySolver(lattice, hilbert, (t, U), quantumnumber, method)
             reloaded(ω′)
             @test reloaded.Ω ≈ 0.0
@@ -133,9 +133,9 @@ end
 
     @testset "Filling and chemical potential" begin
         filling_bz = BrillouinZone(unitcell, 20)
-        @test filling(cpt; μ=0.3, brillouinzone=filling_bz)≈1.155 atol=1e-3
-        @test chemicalpotential(cpt, 0.7; brillouinzone=filling_bz)≈-0.72654 atol=1e-2
-        @test filling(cpt; μ=-0.72654, brillouinzone=filling_bz)≈0.7 atol=1e-2
+        @test filling(cpt, 0.3, ImaginaryAxisMethod(); brillouinzone=filling_bz)≈1.155 atol=1e-3
+        @test chemicalpotential(cpt, 0.7, FillingRootMethod(filling=ImaginaryAxisMethod()); brillouinzone=filling_bz)≈-0.72654 atol=1e-2
+        @test filling(cpt, -0.72654, ImaginaryAxisMethod(); brillouinzone=filling_bz)≈0.7 atol=1e-2
     end
 
     @testset "Dynamical Spectra" begin
@@ -199,9 +199,9 @@ end
 
     @testset "Filling" begin
         bz = BrillouinZone(unitcell, 8)
-        @test isapprox(filling(cpt; brillouinzone=bz, maxevals=100), 1.0; atol=5e-4)
+        @test isapprox(filling(cpt, 0.0, ImaginaryAxisMethod(maxevals=100); brillouinzone=bz), 1.0; atol=5e-4)
         update!(cpt; μ=-0.5)
-        @test isapprox(filling(cpt; brillouinzone=bz, maxevals=100), 1.2125519119423727; atol=1e-6)
+        @test isapprox(filling(cpt, 0.0, ImaginaryAxisMethod(maxevals=100); brillouinzone=bz), 1.2125519119423727; atol=1e-6)
     end
 
     tba = TBA(cpt)
@@ -300,7 +300,7 @@ end
         ]
         @test isapprox(expectation(vca, M), -0.80705; atol=1e-4)
         @test isapprox(expectation(vca, :m), -0.80705; atol=1e-4)
-        @test isapprox(filling(vca), 1.0; atol=1e-3)
+        @test isapprox(filling(vca, 0.0, ImaginaryAxisMethod()), 1.0; atol=1e-3)
     end
 
     @testset "VCA: dSC" begin
